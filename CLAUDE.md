@@ -8,7 +8,7 @@ BioRxiv service: fetches newly published preprints from the bioRxiv API on a dai
 
 Stack: Java 21, Spring Boot 4.1 (Web MVC, RestClient, Data JPA/Hibernate, Flyway, Bean Validation, Actuator, DevTools), PostgreSQL, Lombok, MapStruct, Maven, Docker Compose. Telegram Bot API is planned but not yet a dependency.
 
-Work is tracked as numbered tasks; branches are named `<n>-<task-slug>` (e.g. `1-create-jpa-entity-for-tables`).
+Work is tracked as GitHub issues on the org project "task tracker". Branches are named `<issue-number>-<task-slug>` (e.g. `11-run-tests-on-every-pull-request-ci`); PR bodies say `Closes #<issue>`. (Branches before #11 used a separate counter.)
 
 ## Commands
 
@@ -28,6 +28,8 @@ docker compose up -d                                     # local Postgres (conta
 On this Windows machine `docker` is not on the shell PATH; prefix `PATH="/c/Program Files/Docker/Docker/resources/bin:$PATH"` in Bash. Inspect the local DB with `docker exec biorxiv-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "..."'`.
 
 No linter/formatter is configured.
+
+CI: `.github/workflows/ci.yml` (GitHub Actions, job "Build and test") runs `./mvnw verify` on every pull request and on pushes to `main`; Testcontainers uses the runner's Docker. `mvnw` must keep its executable bit in git (`git update-index --chmod=+x mvnw`) — Windows checkouts don't preserve it.
 
 ## Architecture
 
@@ -87,4 +89,4 @@ Repositories hold only query methods that a known feature needs (dedup checks, s
 - **Never read `.env`** (no Read/cat/Get-Content/grep on it, not even masked). Use `.env.example` for variable names; if an actual value is needed, ask the user.
 - `application.yaml` imports `./.env` (`spring.config.import: optional:file:./.env[.properties]`) for `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD`; the same `.env` drives `docker-compose.yml`. Run from repo root. Template: `.env.example`.
 - `application-dev.yaml` / `application-prod.yaml` exist but are empty; no profile is active by default.
-- Tests ignore `.env`: `TestcontainersConfiguration` supplies a `@ServiceConnection` Postgres (`postgres:latest`; compose uses `postgres:18`). DB tests must `@Import(TestcontainersConfiguration.class)` (it is `public`, so tests can live in the package they test, e.g. `com.biorxiv.repository.UserRepositoryTests`). Service tests are `@DataJpaTest` + `@Import({TestcontainersConfiguration.class, ServiceTestConfiguration.class})`. That adds the service impls, the MapStruct mapper, `BiorxivProperties`, a `FakeBiorxivClient` (call `reset()` in `@BeforeEach`) and a fixed UTC `Clock` at `ServiceTestConfiguration.NOW` — keep that import list identical across test classes so they share one Spring context (one container); `@DataJpaTest` + `TestEntityManager` (Boot 4 packages: `org.springframework.boot.data.jpa.test.autoconfigure`, `org.springframework.boot.jpa.test.autoconfigure`) runs Flyway against the container. Build valid articles with `TestArticles.article(doi, version)` (fills the NOT NULL columns). `BiorxivServiceApplicationTests` sets `biorxiv.fetch.enabled=false` so the scheduler never calls the real API. `BiorxivClientTests` is a `@RestClientTest` (`org.springframework.boot.restclient.test.autoconfigure`) against JSON fixtures in `src/test/resources/biorxiv/` copied from real responses.
+- Tests ignore `.env`: `TestcontainersConfiguration` supplies a `@ServiceConnection` Postgres (`postgres:18`, same as compose — keep them in sync). DB tests must `@Import(TestcontainersConfiguration.class)` (it is `public`, so tests can live in the package they test, e.g. `com.biorxiv.repository.UserRepositoryTests`). Service tests are `@DataJpaTest` + `@Import({TestcontainersConfiguration.class, ServiceTestConfiguration.class})`. That adds the service impls, the MapStruct mapper, `BiorxivProperties`, a `FakeBiorxivClient` (call `reset()` in `@BeforeEach`) and a fixed UTC `Clock` at `ServiceTestConfiguration.NOW` — keep that import list identical across test classes so they share one Spring context (one container); `@DataJpaTest` + `TestEntityManager` (Boot 4 packages: `org.springframework.boot.data.jpa.test.autoconfigure`, `org.springframework.boot.jpa.test.autoconfigure`) runs Flyway against the container. Build valid articles with `TestArticles.article(doi, version)` (fills the NOT NULL columns). `BiorxivServiceApplicationTests` sets `biorxiv.fetch.enabled=false` so the scheduler never calls the real API. `BiorxivClientTests` is a `@RestClientTest` (`org.springframework.boot.restclient.test.autoconfigure`) against JSON fixtures in `src/test/resources/biorxiv/` copied from real responses.
