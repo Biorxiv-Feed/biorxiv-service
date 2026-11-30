@@ -1,0 +1,10 @@
+# Local development with the dev bot (@biorxiv_daily_dev_bot). Values come from .env.
+telegram:
+  bot:
+    enabled: true
+    token: ${TELEGRAM_BOT_DEV_TOKEN}
+    username: ${TELEGRAM_BOT_DEV_USERNAME}
+
+logging:
+  level:
+    com.biorxiv.bot: debug   # shows incoming message text (cut to 100 chars); prod stays at info, ids only

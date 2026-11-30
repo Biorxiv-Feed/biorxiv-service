@@ -39,6 +39,14 @@ biorxiv:
     max-catch-up-days: 7    # after downtime, go back at most this far
     max-pages: 200          # safety stop for pagination (30 records per page)
 
+telegram:
+  bot:
+    enabled: false          # the dev / prod profile switches it on with that bot's token (application-<profile>.yaml)
+
+# The TelegramBots starter's own switch; follows telegram.bot.enabled so nothing polls Telegram while the bot is off
+telegrambots:
+  enabled: ${telegram.bot.enabled}
+
 logging:
   level:
     # INFO: runs, new articles, state changes. DEBUG adds pages, already-stored articles, window choice.
