@@ -1,0 +1,6 @@
+# Production with the real bot (@biorxiv_daily_bot).
+telegram:
+  bot:
+    enabled: true
+    token: ${TELEGRAM_BOT_PROD_TOKEN}
+    username: ${TELEGRAM_BOT_PROD_USERNAME}
