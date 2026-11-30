@@ -64,6 +64,23 @@ class NotificationServiceTests {
     }
 
     @Test
+    void createForArticleStopsAtTheDailyLimit() {
+        alice.setDailyArticleLimit(2);
+        subscriptionService.subscribe(alice.getId(), "genomics");
+        subscriptionService.subscribe(bob.getId(), "genomics");
+        sentAt(alice, NOW.minusDays(1));                       // yesterday: doesn't count
+        sentAt(alice, NOW);                                    // sent today: counts
+        notificationService.markSkipped(pending(alice).getId(), "daily limit reached");   // skipped: doesn't count
+
+        assertThat(notificationService.createForArticle(newArticle("genomics"))).isEqualTo(2);   // alice now 2 of 2
+        assertThat(notificationService.createForArticle(newArticle("genomics"))).isEqualTo(1);   // bob only
+
+        assertThat(notificationService.findPendingBatch(0, 10))
+                .extracting(n -> n.getUser().getId())
+                .containsExactlyInAnyOrder(alice.getId(), bob.getId(), bob.getId());
+    }
+
+    @Test
     void createForNewPapersSkipsRevisionsAndWithdrawals() {
         subscriptionService.subscribe(alice.getId(), "genomics");
         Article paper = newArticle("genomics");
@@ -79,12 +96,26 @@ class NotificationServiceTests {
     void findPendingBatchReturnsOnlyPendingUpToBatchSize() {
         Notification first = pending(alice);
         Notification second = pending(bob);
-        pending(alice);
+        Notification third = pending(alice);
         notificationService.markSent(first.getId());
 
-        List<Notification> batch = notificationService.findPendingBatch(1);
+        assertThat(notificationService.findPendingBatch(0, 1))
+                .extracting(Notification::getId).containsExactly(second.getId());
+        assertThat(notificationService.findPendingBatch(second.getId(), 5))
+                .extracting(Notification::getId).containsExactly(third.getId());
+    }
 
-        assertThat(batch).extracting(Notification::getId).containsExactly(second.getId());
+    @Test
+    void markSkippedKeepsTheNotificationWithTheReason() {
+        Notification notification = pending(alice);
+
+        notificationService.markSkipped(notification.getId(), "daily limit reached");
+        notificationService.markSent(notification.getId());   // ignored: no longer PENDING
+
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getLastError()).isEqualTo("daily limit reached");
+        assertThat(notification.getSentAt()).isNull();
+        assertThat(notificationService.countSentToday(alice.getId())).isZero();
     }
 
     @Test

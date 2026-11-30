@@ -22,6 +22,11 @@ spring:
       connect-timeout: 10s
       read-timeout: 30s
 
+  task:
+    scheduling:
+      pool:
+        size: 2   # the bioRxiv fetch and the throttled notification delivery run on separate threads
+
 biorxiv:
   api:
     base-url: https://api.biorxiv.org
@@ -42,6 +47,13 @@ biorxiv:
 telegram:
   bot:
     enabled: false          # the dev / prod profile switches it on with that bot's token (application-<profile>.yaml)
+  delivery:                 # sends PENDING notifications; runs only while the bot is on
+    enabled: true
+    initial-delay: 30s      # after startup
+    interval: 5m            # between the end of one run and the start of the next; failed sends retry on later runs
+    batch-size: 100         # notifications loaded at a time
+    messages-per-second: 25 # overall; Telegram allows about 30
+    per-chat-interval: 1s   # between two messages to the same chat; Telegram allows about 1 per second
 
 # The TelegramBots starter's own switch; follows telegram.bot.enabled so nothing polls Telegram while the bot is off
 telegrambots:
