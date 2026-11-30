@@ -9,21 +9,23 @@ import org.telegram.telegrambots.longpolling.BotSession;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.AfterBotRegistration;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
-import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
+import org.telegram.telegrambots.longpolling.util.DefaultLongPollingUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 /**
- * The Telegram bot, receiving updates by long polling. For now it answers every message with {@link #REPLY};
+ * The Telegram bot, receiving updates by long polling and handling them one at a time on its own thread
+ * ({@link DefaultLongPollingUpdateConsumer}; Spring calls {@code close()} on shutdown).
+ * For now it answers every message with {@link #REPLY};
  * commands (subscribe, daily limit) come later.
  */
 @Slf4j
 @Component
 @ConditionalOnBooleanProperty("telegram.bot.enabled")
 @RequiredArgsConstructor
-public class BiorxivTelegramBot implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
+public class BiorxivTelegramBot extends DefaultLongPollingUpdateConsumer implements SpringLongPollingBot {
 
     static final String REPLY = """
             Hi! bioRxiv Daily is still being built. Soon you'll be able to subscribe to bioRxiv categories \
