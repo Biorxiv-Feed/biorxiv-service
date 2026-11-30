@@ -3,6 +3,7 @@ package com.biorxiv.service;
 import com.biorxiv.entity.Article;
 import com.biorxiv.entity.Notification;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface NotificationService {
@@ -17,6 +18,14 @@ public interface NotificationService {
      * @return the number of notifications created
      */
     int createForArticle(Article article);
+
+    /**
+     * Runs {@link #createForArticle} for each article that is a new paper: version 1 and not a withdrawal notice
+     * ({@code type} "withdrawn"). Revisions and withdrawals are skipped, so subscribers hear about a paper once.
+     *
+     * @return the number of notifications created
+     */
+    int createForNewPapers(Collection<Article> articles);
 
     /** Oldest {@code PENDING} notifications, with user and article loaded. */
     List<Notification> findPendingBatch(int batchSize);

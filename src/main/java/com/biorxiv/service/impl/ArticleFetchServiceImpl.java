@@ -10,6 +10,7 @@ import com.biorxiv.repository.ArticleRepository;
 import com.biorxiv.service.ArticleFetchService;
 import com.biorxiv.service.ArticleService;
 import com.biorxiv.service.FetchResult;
+import com.biorxiv.service.NotificationService;
 import com.biorxiv.util.BiorxivCategory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +29,8 @@ import java.util.Set;
 
 /**
  * Not transactional on purpose: HTTP calls must not hold a DB transaction open.
- * Each page is saved through {@link ArticleService#saveAllNew}, which commits on its own.
+ * Each page is saved through {@link ArticleService#saveAllNew}, which commits on its own; then
+ * {@link NotificationService#createForNewPapers} queues notifications for that page's new papers.
  * <p>
  * Logging: one line per received record. New article: INFO; already stored: DEBUG; skipped: WARN.
  * A new article whose category is not in {@link BiorxivCategory} is saved, with an extra WARN.
@@ -46,6 +48,7 @@ public class ArticleFetchServiceImpl implements ArticleFetchService {
     private final BiorxivArticleMapper articleMapper;
     private final ArticleService articleService;
     private final ArticleRepository articleRepository;
+    private final NotificationService notificationService;
     private final BiorxivProperties properties;
     private final Clock clock;
 
@@ -62,6 +65,7 @@ public class ArticleFetchServiceImpl implements ArticleFetchService {
         int pages = 0;
         int received = 0;
         int skipped = 0;
+        int notifications = 0;
         int cursor = 0;
         while (true) {
             if (pages >= maxPages) {
@@ -84,8 +88,11 @@ public class ArticleFetchServiceImpl implements ArticleFetchService {
             List<Article> savedOnPage = articleService.saveAllNew(articles);
             saved.addAll(savedOnPage);
             logArticles(articles, savedOnPage);
-            log.debug("Page {} (cursor={}): {} records, {} new, total in window {}",
-                    pages, cursor, page.articles().size(), savedOnPage.size(), page.total());
+            // Per page, not after the run: if a later page fails, the articles saved so far still get notified.
+            int notifiedOnPage = notificationService.createForNewPapers(savedOnPage);
+            notifications += notifiedOnPage;
+            log.debug("Page {} (cursor={}): {} records, {} new, {} notifications, total in window {}",
+                    pages, cursor, page.articles().size(), savedOnPage.size(), notifiedOnPage, page.total());
 
             cursor += page.articles().size();
             if (cursor >= page.total()) {
@@ -93,10 +100,11 @@ public class ArticleFetchServiceImpl implements ArticleFetchService {
             }
         }
 
-        log.info("Fetched bioRxiv {}..{} in {} ms: {} pages, {} received, {} new, {} already stored, {} skipped",
+        log.info("Fetched bioRxiv {}..{} in {} ms: {} pages, {} received, {} new, {} already stored, {} skipped, "
+                        + "{} notifications created",
                 from, to, Duration.ofNanos(System.nanoTime() - started).toMillis(),
-                pages, received, saved.size(), received - skipped - saved.size(), skipped);
-        return new FetchResult(from, to, pages, received, skipped, saved);
+                pages, received, saved.size(), received - skipped - saved.size(), skipped, notifications);
+        return new FetchResult(from, to, pages, received, skipped, saved, notifications);
     }
 
     @Override

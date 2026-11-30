@@ -20,11 +20,18 @@ public class FakeBiorxivClient implements BiorxivClient {
     private final List<BiorxivArticleDto> records = new ArrayList<>();
     private final List<Request> requests = new ArrayList<>();
     private int pageSize = 30;
+    private Integer failAtCursor;
 
     public void reset() {
         records.clear();
         requests.clear();
         pageSize = 30;
+        failAtCursor = null;
+    }
+
+    /** The request for this cursor throws, like an API outage in the middle of a run. */
+    public void failAtCursor(int cursor) {
+        this.failAtCursor = cursor;
     }
 
     public void setRecords(List<BiorxivArticleDto> newRecords) {
@@ -43,6 +50,9 @@ public class FakeBiorxivClient implements BiorxivClient {
     @Override
     public BiorxivPage fetchPage(LocalDate from, LocalDate to, int cursor) {
         requests.add(new Request(from, to, cursor));
+        if (failAtCursor != null && failAtCursor == cursor) {
+            throw new IllegalStateException("bioRxiv API unavailable (fake)");
+        }
         if (cursor >= records.size()) {
             return BiorxivPage.EMPTY;
         }
@@ -52,8 +62,12 @@ public class FakeBiorxivClient implements BiorxivClient {
 
     /** A record shaped like the real API's (all strings). */
     public static BiorxivArticleDto record(String doi, String version, String date, String category) {
+        return record(doi, version, date, category, "New Results");
+    }
+
+    public static BiorxivArticleDto record(String doi, String version, String date, String category, String type) {
         return new BiorxivArticleDto(doi, "Title of " + doi, "Doe, J.; Roe, R.", "Jane Doe", "Some University",
-                date, version, "New Results", "cc_by", category, "https://www.biorxiv.org/content/early/x.source.xml",
+                date, version, type, "cc_by", category, "https://www.biorxiv.org/content/early/x.source.xml",
                 "Abstract", "NA", "bioRxiv");
     }
 }

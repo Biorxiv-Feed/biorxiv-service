@@ -64,6 +64,18 @@ class NotificationServiceTests {
     }
 
     @Test
+    void createForNewPapersSkipsRevisionsAndWithdrawals() {
+        subscriptionService.subscribe(alice.getId(), "genomics");
+        Article paper = newArticle("genomics");
+        Article revision = articleService.saveIfNew(TestArticles.article("10.1101/revised", 2).build()).orElseThrow();
+        Article withdrawn = articleService.saveIfNew(TestArticles.article("10.1101/withdrawn", 1)
+                .type("Withdrawn").build()).orElseThrow();
+
+        assertThat(notificationService.createForNewPapers(List.of(paper, revision, withdrawn))).isEqualTo(1);
+        assertThat(notificationRepository.existsByUserIdAndArticleId(alice.getId(), paper.getId())).isTrue();
+    }
+
+    @Test
     void findPendingBatchReturnsOnlyPendingUpToBatchSize() {
         Notification first = pending(alice);
         Notification second = pending(bob);
