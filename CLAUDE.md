@@ -42,7 +42,7 @@ Code is organized **by layer**, not by business area (chosen by the user):
 - `com.biorxiv.repository` — all Spring Data repositories (`<Entity>Repository`)
 - `com.biorxiv.service` — service interfaces (`<Entity>Service`, one per entity); `com.biorxiv.service.impl` — their `@Service` implementations (`<Entity>ServiceImpl`)
 - `com.biorxiv.client` — `BiorxivClient` interface (`client.impl` HTTP implementation, `client.dto` JSON records); `com.biorxiv.mapper` — MapStruct mappers; `com.biorxiv.scheduler` — `@Scheduled` jobs; `com.biorxiv.bot` — the Telegram bot (`BiorxivTelegramBot`: `SpringLongPollingBot`, replies via the `TelegramClient` bean)
-- `com.biorxiv.config` (`ClockConfig`, `BiorxivClientConfig`, `BiorxivProperties`, `SchedulingConfig`, `TelegramBotConfig`, `TelegramBotProperties`), `com.biorxiv.exception` (`NotFoundException`), `com.biorxiv.util` (`CategoryUtils`)
+- `com.biorxiv.config` (`ClockConfig`, `BiorxivClientConfig`, `BiorxivProperties`, `SchedulingConfig`, `TelegramBotConfig`, `TelegramBotProperties`), `com.biorxiv.exception` (`NotFoundException`), `com.biorxiv.util` (`CategoryUtils`, `BiorxivCategory`)
 - Future layers follow the same pattern, not per-module packages.
 
 Repositories hold only query methods that a known feature needs (dedup checks, subscriber lookup by category, delivery queue, daily-limit count) — business rules belong in services.
@@ -56,11 +56,12 @@ Repositories hold only query methods that a known feature needs (dedup checks, s
   - `info`: state changes and run summaries. Per item only where each item matters: every **new** article in a fetch, every sent notification, (un)subscribe, user changes.
   - `debug`: per-page/per-batch detail, already-stored articles, no-op calls (already subscribed, already inactive), window choice.
   - `trace`: `ArticleServiceImpl` per-item saves/duplicates (the fetch already logs them).
-  - `warn`: something was dropped or degraded but the app carries on: skipped records, catch-up limit hit, failed HTTP attempts (`RetryEventLogger`), failed deliveries, ignored updates, unexpected API status.
+  - `warn`: something was dropped or degraded but the app carries on: skipped records, new articles with a category outside the catalogue, catch-up limit hit, failed HTTP attempts (`RetryEventLogger`), failed deliveries, ignored updates, unexpected API status.
   - `error`: a whole run failed (scheduler), with the stack trace.
   - Log ids, not usernames or message content. Article titles are public data and are logged, cut to 100 characters. Exception: the bot logs incoming message text at `debug` (cut to 100 characters, one line), which only the dev profile switches on.
 - "Now" comes from the injected `Clock` bean, never `LocalDateTime.now()` — tests replace it with a fixed clock. (`created_at` is the exception: Hibernate's `@CreationTimestamp` uses system time.)
 - Categories are matched as exact strings, so every write and lookup goes through `CategoryUtils.normalize` (trim, collapse spaces, lower case). Article and subscription categories must use the same form.
+- `BiorxivCategory` is the fixed catalogue of bioRxiv's 27 subject areas (`value()` normalized, `label()` for display). `SubscriptionService.subscribe` accepts only `BiorxivCategory.subscribable()` — the 25 still posted to; epidemiology and clinical trials moved to medRxiv in 2019 and appear only on old articles. The fetch stores articles with an unknown category but logs a `warn` for each new one; add the category to the enum if bioRxiv introduces one. The bot menu (#14) builds its buttons from `subscribable()`.
 - Business rules currently in services: daily limit range `UserService.MIN/MAX_DAILY_ARTICLE_LIMIT` (1–50); a failed notification is retried while `PENDING` and becomes `FAILED` after `NotificationService.MAX_ATTEMPTS` (3); status updates on a non-`PENDING` notification are ignored with a warning. Entities reference each other via JPA relationships (`Subscription`/`Notification` → `User`, `Notification` → `Article`). JPQL that names an enum constant uses its FQN (`com.biorxiv.entity.NotificationStatus.SENT`) — update it if the package moves.
 
 ### bioRxiv retrieval
