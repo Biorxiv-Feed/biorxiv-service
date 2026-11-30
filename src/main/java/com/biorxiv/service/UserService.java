@@ -7,9 +7,6 @@ import java.util.Optional;
 
 public interface UserService {
 
-    int MIN_DAILY_ARTICLE_LIMIT = 1;
-    int MAX_DAILY_ARTICLE_LIMIT = 50;
-
     /**
      * Creates a user for a new Telegram id, or updates the username of an existing one.
      * An inactive user is reactivated (e.g. they pressed /start again).
@@ -20,12 +17,6 @@ public interface UserService {
 
     /** @throws com.biorxiv.exception.NotFoundException if there is no such user */
     User getById(Long userId);
-
-    /**
-     * @throws IllegalArgumentException if the limit is outside
-     *         [{@value #MIN_DAILY_ARTICLE_LIMIT}, {@value #MAX_DAILY_ARTICLE_LIMIT}]
-     */
-    User updateDailyArticleLimit(Long userId, int dailyArticleLimit);
 
     /** Stops all deliveries to the user (e.g. they blocked the bot). Subscriptions are kept. */
     void deactivate(Long userId);

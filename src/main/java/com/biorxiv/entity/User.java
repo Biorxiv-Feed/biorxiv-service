@@ -41,7 +41,7 @@ import java.util.List;
 @ToString(onlyExplicitlyIncluded = true)
 public class User {
 
-    public static final int DEFAULT_DAILY_ARTICLE_LIMIT = 10;
+    public static final int DEFAULT_DAILY_ARTICLE_LIMIT = 5;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

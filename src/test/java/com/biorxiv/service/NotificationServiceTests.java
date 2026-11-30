@@ -105,7 +105,7 @@ class NotificationServiceTests {
 
     @Test
     void remainingDailyQuotaCountsOnlyTodaysSentNotifications() {
-        userService.updateDailyArticleLimit(alice.getId(), 2);
+        userService.getById(alice.getId()).setDailyArticleLimit(2);   // per-user value, e.g. changed in the DB
         sentAt(alice, NOW.minusDays(1));                       // yesterday: not counted
         notificationService.markSent(pending(alice).getId());  // today
         sentAt(bob, NOW);                                      // other user

@@ -31,7 +31,7 @@ New bioRxiv preprints in the categories you follow, daily. Unofficial; not affil
 Get new bioRxiv preprints in Telegram every day.
 
 • Subscribe to the categories you care about (e.g. neuroscience, genomics)
-• Choose how many articles you get per day (1–50)
+• Up to 5 new articles a day, so your chat stays readable
 • Every message links to the preprint on bioRxiv
 
 This is an independent, unofficial project. It is not affiliated with, endorsed or sponsored by bioRxiv or Cold Spring Harbor Laboratory (CSHL). Preprints are not peer-reviewed.
