@@ -18,7 +18,7 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 /**
  * The Telegram bot, receiving updates by long polling and handling them one at a time on its own thread
  * ({@link DefaultLongPollingUpdateConsumer}; Spring calls {@code close()} on shutdown).
- * For now it answers every message with {@link #REPLY};
+ * For now, it answers every message with {@link #REPLY};
  * commands (subscribe, daily limit) come later.
  */
 @Slf4j
@@ -30,6 +30,8 @@ public class BiorxivTelegramBot extends DefaultLongPollingUpdateConsumer impleme
     static final String REPLY = """
             Hi! bioRxiv Daily is still being built. Soon you'll be able to subscribe to bioRxiv categories \
             and get new preprints here every day.""";
+
+    private static final int PREVIEW_LENGTH = 100;
 
     private final TelegramBotProperties properties;
     private final TelegramClient telegramClient;
@@ -51,12 +53,23 @@ public class BiorxivTelegramBot extends DefaultLongPollingUpdateConsumer impleme
             return;
         }
         Long chatId = update.getMessage().getChatId();
+        // Message content is private: DEBUG only (switched on in the dev profile), never at INFO.
+        log.debug("Message from chat [{}]: [{}]", chatId, preview(update.getMessage().getText()));
         try {
             telegramClient.execute(SendMessage.builder().chatId(chatId).text(REPLY).build());
-            log.info("Replied to chat {}", chatId);
+            log.info("Replied to chat [{}]", chatId);
         } catch (TelegramApiException e) {
-            log.warn("Failed to reply to chat {}: {}", chatId, e.getMessage());
+            log.warn("Failed to reply to chat [{}]: {}", chatId, e.getMessage());
         }
+    }
+
+    /** One log line per message: line breaks flattened, cut to {@value #PREVIEW_LENGTH} characters. */
+    static String preview(String text) {
+        if (text == null) {
+            return "<no text>";
+        }
+        String oneLine = text.replaceAll("\\R+", " ");
+        return oneLine.length() <= PREVIEW_LENGTH ? oneLine : oneLine.substring(0, PREVIEW_LENGTH) + "…";
     }
 
     @AfterBotRegistration

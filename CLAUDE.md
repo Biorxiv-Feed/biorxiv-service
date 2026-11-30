@@ -58,7 +58,7 @@ Repositories hold only query methods that a known feature needs (dedup checks, s
   - `trace`: `ArticleServiceImpl` per-item saves/duplicates (the fetch already logs them).
   - `warn`: something was dropped or degraded but the app carries on: skipped records, catch-up limit hit, failed HTTP attempts (`RetryEventLogger`), failed deliveries, ignored updates, unexpected API status.
   - `error`: a whole run failed (scheduler), with the stack trace.
-  - Log ids, not usernames or message content. Article titles are public data and are logged, cut to 100 characters.
+  - Log ids, not usernames or message content. Article titles are public data and are logged, cut to 100 characters. Exception: the bot logs incoming message text at `debug` (cut to 100 characters, one line), which only the dev profile switches on.
 - "Now" comes from the injected `Clock` bean, never `LocalDateTime.now()` — tests replace it with a fixed clock. (`created_at` is the exception: Hibernate's `@CreationTimestamp` uses system time.)
 - Categories are matched as exact strings, so every write and lookup goes through `CategoryUtils.normalize` (trim, collapse spaces, lower case). Article and subscription categories must use the same form.
 - Business rules currently in services: daily limit range `UserService.MIN/MAX_DAILY_ARTICLE_LIMIT` (1–50); a failed notification is retried while `PENDING` and becomes `FAILED` after `NotificationService.MAX_ATTEMPTS` (3); status updates on a non-`PENDING` notification are ignored with a warning. Entities reference each other via JPA relationships (`Subscription`/`Notification` → `User`, `Notification` → `Article`). JPQL that names an enum constant uses its FQN (`com.biorxiv.entity.NotificationStatus.SENT`) — update it if the package moves.

@@ -62,6 +62,13 @@ class BiorxivTelegramBotTests {
                 .doesNotContain("test-token");
     }
 
+    @Test
+    void previewKeepsLogToOneShortLine() {
+        assertThat(BiorxivTelegramBot.preview("hi\nthere\r\n\r\nbot")).isEqualTo("hi there bot");
+        assertThat(BiorxivTelegramBot.preview("x".repeat(150))).isEqualTo("x".repeat(100) + "…");
+        assertThat(BiorxivTelegramBot.preview(null)).isEqualTo("<no text>");
+    }
+
     private static Update messageFromChat(long chatId) {
         Message message = new Message();
         message.setChat(new Chat(chatId, "private"));
