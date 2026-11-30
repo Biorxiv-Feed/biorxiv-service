@@ -57,7 +57,7 @@ The schema is managed by Flyway migrations in `src/main/resources/db/migration`;
 
 ### bioRxiv retrieval
 
-A scheduled job (`biorxiv.fetch.cron`, default daily at 06:00 UTC) calls `GET https://api.biorxiv.org/details/biorxiv/{from}/{to}/{cursor}/json`. It reads every page (30 records each) and stores (doi, version) pairs it hasn't seen before. Each run re-fetches an overlapping window, `today − lookback-days` .. today, because papers can appear in the API after their posting date. After downtime it goes back to the latest stored posting date, at most `max-catch-up-days`. Each page commits separately, and a failed request is retried with backoff.
+A scheduled job (`biorxiv.fetch.cron`, default daily at 06:00 UTC) calls `GET https://api.biorxiv.org/details/biorxiv/{from}/{to}/{cursor}/json`. It reads every page (30 records each) and stores (doi, version) pairs it hasn't seen before. Each run re-fetches an overlapping window, `today − lookback-days` .. today, because papers can appear in the API after their posting date. After downtime it goes back to the latest stored posting date, at most `max-catch-up-days`. Each page commits separately, and a failed request is retried with backoff. Right after a page is saved, every new paper on it (version 1, not withdrawn) gets a `PENDING` notification for each active subscriber of its category; revisions and withdrawals notify nobody.
 
 | Property | Default | Meaning |
 |---|---|---|

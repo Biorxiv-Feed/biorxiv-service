@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Slf4j
@@ -24,6 +25,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional
 public class NotificationServiceImpl implements NotificationService {
+
+    /** bioRxiv's article type for a withdrawal notice, as stored (normalized). */
+    private static final String WITHDRAWN_TYPE = "withdrawn";
 
     private final NotificationRepository notificationRepository;
     private final UserService userService;
@@ -52,6 +56,25 @@ public class NotificationServiceImpl implements NotificationService {
                     article.getId(), article.getCategory(), subscribers.size());
         }
         return created;
+    }
+
+    @Override
+    public int createForNewPapers(Collection<Article> articles) {
+        int created = 0;
+        for (Article article : articles) {
+            if (isNewPaper(article)) {
+                created += createForArticle(article);
+            } else {
+                log.debug("No notifications for article id={} doi={} v{} type='{}': not a new paper",
+                        article.getId(), article.getDoi(), article.getVersion(), article.getType());
+            }
+        }
+        return created;
+    }
+
+    /** Version 1 that is not a withdrawal notice. Types are stored normalized (lower case). */
+    private static boolean isNewPaper(Article article) {
+        return article.getVersion() == 1 && !WITHDRAWN_TYPE.equals(article.getType());
     }
 
     @Override

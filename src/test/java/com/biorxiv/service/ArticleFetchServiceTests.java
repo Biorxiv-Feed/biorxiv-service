@@ -2,7 +2,9 @@ package com.biorxiv.service;
 
 import com.biorxiv.TestcontainersConfiguration;
 import com.biorxiv.entity.Article;
+import com.biorxiv.entity.User;
 import com.biorxiv.repository.ArticleRepository;
+import com.biorxiv.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +22,7 @@ import static com.biorxiv.service.FakeBiorxivClient.record;
 import static com.biorxiv.service.ServiceTestConfiguration.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
 @Import({TestcontainersConfiguration.class, ServiceTestConfiguration.class})
@@ -37,6 +40,15 @@ class ArticleFetchServiceTests {
 
     @Autowired
     private ArticleRepository articleRepository;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private SubscriptionService subscriptionService;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
 
     @BeforeEach
     void setUp() {
@@ -140,6 +152,44 @@ class ArticleFetchServiceTests {
     }
 
     @Test
+    void fetchNotifiesSubscribersAboutNewPapersOnly() {
+        User alice = subscriber(1L, "genomics");
+        User bob = subscriber(2L, "neuroscience");
+        client.setRecords(List.of(
+                record("10.1101/new", "1", "2026-03-01", "genomics"),
+                record("10.1101/revised", "2", "2026-03-01", "genomics"),
+                record("10.1101/withdrawn", "1", "2026-03-01", "genomics", "Withdrawn"),
+                record("10.1101/unfollowed", "1", "2026-03-01", "zoology"),
+                record("10.1101/neuro", "1", "2026-03-02", "Neuroscience")));
+
+        FetchResult result = articleFetchService.fetch(FROM, TO);
+
+        assertThat(result.saved()).hasSize(5);
+        assertThat(result.notifications()).isEqualTo(2);
+        assertThat(notificationRepository.findAll())
+                .extracting(n -> n.getUser().getId(), n -> n.getArticle().getDoi())
+                .containsExactlyInAnyOrder(tuple(alice.getId(), "10.1101/new"), tuple(bob.getId(), "10.1101/neuro"));
+
+        assertThat(articleFetchService.fetch(FROM, TO).notifications()).isZero();   // overlapping rerun
+        assertThat(notificationRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void pagesSavedBeforeAnApiFailureKeepTheirNotifications() {
+        subscriber(1L, "genomics");
+        client.setPageSize(1);
+        client.setRecords(List.of(
+                record("10.1101/a", "1", "2026-03-01", "genomics"),
+                record("10.1101/b", "1", "2026-03-01", "genomics")));
+        client.failAtCursor(1);
+
+        assertThatThrownBy(() -> articleFetchService.fetch(FROM, TO)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(notificationRepository.findAll()).extracting(n -> n.getArticle().getDoi())
+                .containsExactly("10.1101/a");
+    }
+
+    @Test
     void fetchLatestUsesLookbackWindowOnEmptyDatabase() {
         FetchResult result = articleFetchService.fetchLatest();
 
@@ -166,5 +216,11 @@ class ArticleFetchServiceTests {
         articleRepository.save(article("10.1101/recent", 1).publicationDate(TODAY).build());
 
         assertThat(articleFetchService.fetchLatest().from()).isEqualTo(TODAY.minusDays(2));
+    }
+
+    private User subscriber(long telegramId, String category) {
+        User user = userService.registerOrUpdate(telegramId, null);
+        subscriptionService.subscribe(user.getId(), category);
+        return user;
     }
 }
