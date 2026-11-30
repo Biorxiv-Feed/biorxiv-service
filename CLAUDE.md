@@ -29,6 +29,8 @@ On this Windows machine `docker` is not on the shell PATH; prefix `PATH="/c/Prog
 
 No linter/formatter is configured.
 
+CI: `.github/workflows/ci.yml` (GitHub Actions, job "Build and test") runs `./mvnw verify` on every pull request and on pushes to `main`; Testcontainers uses the runner's Docker. `mvnw` must keep its executable bit in git (`git update-index --chmod=+x mvnw`) — Windows checkouts don't preserve it.
+
 ## Architecture
 
 Monolith covering four business areas — article (bioRxiv retrieval/persistence), user (Telegram users, `daily_article_limit`), subscription (user ↔ category), notification (per-(user, article) delivery tracking).
