@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 BioRxiv service: fetches newly published preprints from the bioRxiv API on a daily schedule (with pagination), stores them in PostgreSQL, matches them to users' category subscriptions, and delivers notifications through a Telegram bot, subject to a per-user daily article limit. See `README.md` for the product overview.
 
-Stack: Java 21, Spring Boot 4.1 (Web MVC, RestClient, Data JPA/Hibernate, Flyway, Bean Validation, Actuator, DevTools), PostgreSQL, Lombok, MapStruct, Maven, Docker Compose. Telegram Bot API is planned but not yet a dependency.
+Stack: Java 21, Spring Boot 4.1 (Web MVC, RestClient, Data JPA/Hibernate, Flyway, Bean Validation, Actuator, DevTools), PostgreSQL, Lombok, MapStruct, Maven, Docker Compose. Telegram Bot API is planned but not yet a dependency. Bots: prod `@biorxiv_daily_bot`, dev `@biorxiv_daily_dev_bot`; their BotFather profile texts and pictures are in `docs/telegram-bots.md` (must say unofficial, not affiliated with bioRxiv/CSHL).
 
 Work is tracked as GitHub issues on the org project "task tracker". Branches are named `<issue-number>-<task-slug>` (e.g. `11-run-tests-on-every-pull-request-ci`); PR bodies say `Closes #<issue>`. (Branches before #11 used a separate counter.)
 
