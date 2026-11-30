@@ -5,6 +5,7 @@ import com.biorxiv.entity.User;
 import com.biorxiv.repository.SubscriptionRepository;
 import com.biorxiv.service.SubscriptionService;
 import com.biorxiv.service.UserService;
+import com.biorxiv.util.BiorxivCategory;
 import com.biorxiv.util.CategoryUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,11 +63,15 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return subscriptionRepository.findAllByUserIdOrderByCategoryAsc(userId);
     }
 
+    /** Only catalogue categories that still get new preprints, so a typo can't create a subscription that never matches. */
     private static String requireCategory(String category) {
-        String normalized = CategoryUtils.normalize(category);
-        if (normalized == null) {
+        if (CategoryUtils.normalize(category) == null) {
             throw new IllegalArgumentException("Category must not be blank");
         }
-        return normalized;
+        return BiorxivCategory.find(category)
+                .filter(BiorxivCategory::acceptsNewPreprints)
+                .map(BiorxivCategory::value)
+                .orElseThrow(() -> new IllegalArgumentException("Not a bioRxiv category open for subscription: '"
+                        + category + "'"));
     }
 }

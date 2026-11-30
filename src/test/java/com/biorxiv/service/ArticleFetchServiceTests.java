@@ -5,8 +5,11 @@ import com.biorxiv.entity.Article;
 import com.biorxiv.repository.ArticleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 
 import java.time.LocalDate;
@@ -105,6 +108,21 @@ class ArticleFetchServiceTests {
         assertThat(result.received()).isEqualTo(5);
         assertThat(result.skipped()).isEqualTo(4);
         assertThat(result.saved()).extracting(Article::getDoi).containsExactly("10.1101/ok");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void unknownCategoryIsStoredWithOneWarningWhenNew(CapturedOutput output) {
+        client.setRecords(List.of(
+                record("10.1101/x", "1", "2026-03-01", "Astrobiology"),
+                record("10.1101/y", "1", "2026-03-01", "genomics")));
+
+        FetchResult result = articleFetchService.fetch(FROM, TO);
+        articleFetchService.fetch(FROM, TO);   // already stored: no second warning
+
+        assertThat(result.saved()).extracting(Article::getCategory).containsExactly("astrobiology", "genomics");
+        assertThat(output.getOut().split("not in the bioRxiv catalogue", -1)).hasSize(2);
+        assertThat(output.getOut()).contains("category 'astrobiology' that is not in the bioRxiv catalogue");
     }
 
     @Test

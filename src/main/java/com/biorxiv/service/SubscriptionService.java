@@ -11,7 +11,8 @@ public interface SubscriptionService {
      * subscription is returned unchanged.
      *
      * @throws com.biorxiv.exception.NotFoundException if there is no such user
-     * @throws IllegalArgumentException if the category is blank
+     * @throws IllegalArgumentException if the category is blank, not in {@link com.biorxiv.util.BiorxivCategory},
+     *         or one bioRxiv no longer posts to
      */
     Subscription subscribe(Long userId, String category);
 

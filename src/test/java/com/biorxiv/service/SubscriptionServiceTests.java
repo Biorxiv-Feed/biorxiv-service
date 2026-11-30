@@ -48,6 +48,18 @@ class SubscriptionServiceTests {
     }
 
     @Test
+    void subscribeAcceptsOnlyCatalogueCategoriesStillPostedTo() {
+        assertThatThrownBy(() -> subscriptionService.subscribe(userId, "genomic"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> subscriptionService.subscribe(userId, "Epidemiology"))   // moved to medRxiv
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(subscriptionService.subscribe(userId, "Pharmacology  and Toxicology").getCategory())
+                .isEqualTo("pharmacology and toxicology");
+        assertThat(subscriptionService.getUserSubscriptions(userId)).hasSize(1);
+    }
+
+    @Test
     void unsubscribeReportsWhetherSomethingWasRemoved() {
         subscriptionService.subscribe(userId, "genomics");
 

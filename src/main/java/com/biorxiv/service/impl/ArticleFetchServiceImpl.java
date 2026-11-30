@@ -10,6 +10,7 @@ import com.biorxiv.repository.ArticleRepository;
 import com.biorxiv.service.ArticleFetchService;
 import com.biorxiv.service.ArticleService;
 import com.biorxiv.service.FetchResult;
+import com.biorxiv.util.BiorxivCategory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ import java.util.Set;
  * Each page is saved through {@link ArticleService#saveAllNew}, which commits on its own.
  * <p>
  * Logging: one line per received record. New article: INFO; already stored: DEBUG; skipped: WARN.
+ * A new article whose category is not in {@link BiorxivCategory} is saved, with an extra WARN.
  * One INFO line at the start and end of each run, and DEBUG per page.
  */
 @Slf4j
@@ -127,6 +129,11 @@ public class ArticleFetchServiceImpl implements ArticleFetchService {
                 log.info("New article id={} doi={} v{} posted={} category='{}' type='{}' title='{}'",
                         article.getId(), article.getDoi(), article.getVersion(), article.getPublicationDate(),
                         article.getCategory(), article.getType(), abbreviate(article.getTitle()));
+                if (BiorxivCategory.find(article.getCategory()).isEmpty()) {
+                    // Stored anyway, but no subscription can match it until the catalogue knows the category.
+                    log.warn("Article id={} doi={} has category '{}' that is not in the bioRxiv catalogue",
+                            article.getId(), article.getDoi(), article.getCategory());
+                }
             } else if (log.isDebugEnabled()) {
                 log.debug("Already stored doi={} v{}", article.getDoi(), article.getVersion());
             }
