@@ -13,7 +13,9 @@ public interface NotificationService {
 
     /**
      * Creates a {@code PENDING} notification for every active subscriber of the article's
-     * category who has not been notified about this article yet.
+     * category who has not been notified about this article yet and still has room under their daily limit
+     * (sent today plus still pending is below {@code dailyArticleLimit}). Users at their limit get no notification;
+     * the article is stored all the same.
      *
      * @return the number of notifications created
      */
@@ -27,11 +29,20 @@ public interface NotificationService {
      */
     int createForNewPapers(Collection<Article> articles);
 
-    /** Oldest {@code PENDING} notifications, with user and article loaded. */
-    List<Notification> findPendingBatch(int batchSize);
+    /**
+     * Up to {@code batchSize} {@code PENDING} notifications with an id above {@code afterId}, lowest id first,
+     * with user and article loaded. Pass the last id of the previous batch to get the next one (0 to start).
+     */
+    List<Notification> findPendingBatch(long afterId, int batchSize);
 
     /** Marks a {@code PENDING} notification as {@code SENT} and records the send time. */
     void markSent(Long notificationId);
+
+    /**
+     * Marks a {@code PENDING} notification as {@code SKIPPED}: it stays stored but is never sent.
+     * The reason (e.g. daily limit reached) goes to {@code lastError}.
+     */
+    void markSkipped(Long notificationId, String reason);
 
     /**
      * Records a failed delivery attempt. The notification stays {@code PENDING} for a retry

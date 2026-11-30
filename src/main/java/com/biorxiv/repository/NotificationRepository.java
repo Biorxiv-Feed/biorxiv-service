@@ -17,11 +17,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     boolean existsByUserIdAndArticleId(Long userId, Long articleId);
 
     /**
-     * Oldest notifications in the given status (ties broken by id), with user and article loaded
-     * in the same query (a delivery job needs both, and loading them lazily would cost one query per row).
+     * Notifications in the given status with an id above {@code afterId}, oldest (lowest id) first, with user and
+     * article loaded in the same query (a delivery job needs both, and loading them lazily would cost one query per
+     * row). Paging by id lets a delivery run walk the queue once, past rows it left {@code PENDING} for a retry.
      */
     @EntityGraph(attributePaths = {"user", "article"})
-    List<Notification> findByStatusOrderByCreatedAtAscIdAsc(NotificationStatus status, Limit limit);
+    List<Notification> findByStatusAndIdGreaterThanOrderByIdAsc(NotificationStatus status, Long afterId, Limit limit);
 
     /**
      * Notifications sent to a user in {@code [from, to)}, e.g. one calendar day.
@@ -37,4 +38,20 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     long countSentToUserBetween(@Param("userId") Long userId,
                                 @Param("from") LocalDateTime from,
                                 @Param("to") LocalDateTime to);
+
+    /**
+     * A user's notifications that use up the daily limit of {@code [from, to)}: sent in that range, or still
+     * {@code PENDING} (queued, whenever created). Used to stop creating notifications once the limit is reached.
+     */
+    @Query("""
+            select count(n) from Notification n
+            where n.user.id = :userId
+              and (n.status = com.biorxiv.entity.NotificationStatus.PENDING
+                   or (n.status = com.biorxiv.entity.NotificationStatus.SENT
+                       and n.sentAt >= :from
+                       and n.sentAt < :to))
+            """)
+    long countPendingOrSentToUserBetween(@Param("userId") Long userId,
+                                         @Param("from") LocalDateTime from,
+                                         @Param("to") LocalDateTime to);
 }

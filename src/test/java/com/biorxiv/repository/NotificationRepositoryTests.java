@@ -53,19 +53,22 @@ class NotificationRepositoryTests {
     }
 
     @Test
-    void findByStatusReturnsOldestFirstUpToLimitWithUserAndArticleLoaded() {
+    void findByStatusPagesByIdUpToLimitWithUserAndArticleLoaded() {
         Notification first = save(alice, NotificationStatus.PENDING, null);
         Notification second = save(bob, NotificationStatus.PENDING, null);
-        save(alice, NotificationStatus.PENDING, null);
         save(alice, NotificationStatus.SENT, DAY.atTime(9, 0));
+        Notification third = save(alice, NotificationStatus.PENDING, null);
         save(bob, NotificationStatus.FAILED, null);
         em.flush();
         em.clear();
 
         List<Notification> pending =
-                notifications.findByStatusOrderByCreatedAtAscIdAsc(NotificationStatus.PENDING, Limit.of(2));
+                notifications.findByStatusAndIdGreaterThanOrderByIdAsc(NotificationStatus.PENDING, 0L, Limit.of(2));
+        List<Notification> nextPage = notifications.findByStatusAndIdGreaterThanOrderByIdAsc(
+                NotificationStatus.PENDING, second.getId(), Limit.of(2));
 
         assertThat(pending).extracting(Notification::getId).containsExactly(first.getId(), second.getId());
+        assertThat(nextPage).extracting(Notification::getId).containsExactly(third.getId());
         assertThat(pending).allSatisfy(n -> {
             assertThat(n.getStatus()).isEqualTo(NotificationStatus.PENDING);
             assertThat(Hibernate.isInitialized(n.getUser())).isTrue();

@@ -37,8 +37,13 @@ public class NotificationServiceImpl implements NotificationService {
     public int createForArticle(Article article) {
         List<User> subscribers = userService.findActiveSubscribers(article.getCategory());
         int created = 0;
+        int atLimit = 0;
         for (User user : subscribers) {
             if (notificationRepository.existsByUserIdAndArticleId(user.getId(), article.getId())) {
+                continue;
+            }
+            if (!hasRoomToday(user)) {
+                atLimit++;
                 continue;
             }
             notificationRepository.save(Notification.builder()
@@ -48,14 +53,22 @@ public class NotificationServiceImpl implements NotificationService {
             created++;
         }
         if (created > 0) {
-            log.info("Created {} notifications for article id={} category='{}' ({} subscribers)",
-                    created, article.getId(), article.getCategory(), subscribers.size());
+            log.info("Created {} notifications for article id={} category='{}' ({} subscribers, {} at their daily limit)",
+                    created, article.getId(), article.getCategory(), subscribers.size(), atLimit);
         } else {
-            // Most articles have no subscribers; keep INFO for articles that actually reach someone.
-            log.debug("No new notifications for article id={} category='{}' ({} subscribers)",
-                    article.getId(), article.getCategory(), subscribers.size());
+            // Most articles have no subscribers, or none with room left; keep INFO for articles that reach someone.
+            log.debug("No new notifications for article id={} category='{}' ({} subscribers, {} at their daily limit)",
+                    article.getId(), article.getCategory(), subscribers.size(), atLimit);
         }
         return created;
+    }
+
+    /** Fewer notifications sent today or still queued than the user's daily limit. */
+    private boolean hasRoomToday(User user) {
+        LocalDate today = LocalDate.now(clock);
+        long used = notificationRepository.countPendingOrSentToUserBetween(
+                user.getId(), today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+        return used < user.getDailyArticleLimit();
     }
 
     @Override
@@ -79,13 +92,13 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Notification> findPendingBatch(int batchSize) {
+    public List<Notification> findPendingBatch(long afterId, int batchSize) {
         if (batchSize <= 0) {
             throw new IllegalArgumentException("Batch size must be positive, got " + batchSize);
         }
-        List<Notification> batch = notificationRepository.findByStatusOrderByCreatedAtAscIdAsc(
-                NotificationStatus.PENDING, Limit.of(batchSize));
-        log.debug("Loaded {} pending notifications (batch size {})", batch.size(), batchSize);
+        List<Notification> batch = notificationRepository.findByStatusAndIdGreaterThanOrderByIdAsc(
+                NotificationStatus.PENDING, afterId, Limit.of(batchSize));
+        log.debug("Loaded {} pending notifications after id={} (batch size {})", batch.size(), afterId, batchSize);
         return batch;
     }
 
@@ -101,6 +114,19 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setLastError(null);
         log.info("Notification id={} sent to user id={} (article id={}, attempt {})", notificationId,
                 notification.getUser().getId(), notification.getArticle().getId(), notification.getAttempts());
+    }
+
+    @Override
+    public void markSkipped(Long notificationId, String reason) {
+        Notification notification = getPending(notificationId);
+        if (notification == null) {
+            return;
+        }
+        notification.setStatus(NotificationStatus.SKIPPED);
+        notification.setLastError(reason);
+        // Over-limit articles are routine (many per user per day); the delivery run logs the totals at INFO.
+        log.debug("Notification id={} skipped for user id={}: {}", notificationId,
+                notification.getUser().getId(), reason);
     }
 
     @Override
