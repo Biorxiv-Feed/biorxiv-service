@@ -57,19 +57,6 @@ class UserServiceTests {
     }
 
     @Test
-    void updateDailyArticleLimitAcceptsOnlyAllowedRange() {
-        Long id = userService.registerOrUpdate(100L, null).getId();
-
-        assertThat(userService.updateDailyArticleLimit(id, UserService.MAX_DAILY_ARTICLE_LIMIT).getDailyArticleLimit())
-                .isEqualTo(UserService.MAX_DAILY_ARTICLE_LIMIT);
-        assertThatThrownBy(() -> userService.updateDailyArticleLimit(id, UserService.MIN_DAILY_ARTICLE_LIMIT - 1))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> userService.updateDailyArticleLimit(id, UserService.MAX_DAILY_ARTICLE_LIMIT + 1))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(userService.getById(id).getDailyArticleLimit()).isEqualTo(UserService.MAX_DAILY_ARTICLE_LIMIT);
-    }
-
-    @Test
     void findActiveSubscribersNormalizesCategoryAndSkipsInactiveUsers() {
         User active = userService.registerOrUpdate(1L, null);
         User inactive = userService.registerOrUpdate(2L, null);

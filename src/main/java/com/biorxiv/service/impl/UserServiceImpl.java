@@ -62,18 +62,6 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public User updateDailyArticleLimit(Long userId, int dailyArticleLimit) {
-        if (dailyArticleLimit < MIN_DAILY_ARTICLE_LIMIT || dailyArticleLimit > MAX_DAILY_ARTICLE_LIMIT) {
-            throw new IllegalArgumentException("Daily article limit must be between %d and %d, got %d"
-                    .formatted(MIN_DAILY_ARTICLE_LIMIT, MAX_DAILY_ARTICLE_LIMIT, dailyArticleLimit));
-        }
-        User user = getById(userId);
-        user.setDailyArticleLimit(dailyArticleLimit);
-        log.info("Set daily article limit of user id={} to {}", userId, dailyArticleLimit);
-        return user;
-    }
-
-    @Override
     public void deactivate(Long userId) {
         User user = getById(userId);
         if (user.getActive()) {

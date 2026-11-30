@@ -11,7 +11,7 @@ A Java service that automatically retrieves newly published scientific articles 
 5. Find subscribers interested in specific article categories.
 6. Deliver personalized article notifications through Telegram.
 7. Let users manage their subscriptions and notification preferences.
-8. Enforce a configurable daily article delivery limit per subscriber.
+8. Enforce a daily article delivery limit per subscriber (5 articles, not changeable by the user).
 
 > Status: persistence, the service layer and daily retrieval from bioRxiv are in place; the Telegram bot and delivery are not implemented yet.
 
@@ -48,7 +48,7 @@ Code under `com.biorxiv` is organized by layer:
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `users` | Telegram subscribers; `daily_article_limit` (default 10) is the overall per-day limit across all categories | `telegram_id` unique |
+| `users` | Telegram subscribers; `daily_article_limit` (default 5, same for everyone; users can only view it) is the overall per-day limit across all categories | `telegram_id` unique |
 | `articles` | Every bioRxiv record field: title, authors, abstract, category, posting date, type, license, corresponding author, journal DOI once published, JATS XML URL. Every version of a preprint is its own row | `(doi, version)` unique; `category`, `publication_date` required |
 | `subscriptions` | User ↔ category | `(user_id, category)` unique, FK → `users` |
 | `notifications` | Delivery of an article to a user; status `PENDING` / `SENT` / `FAILED`, attempt count, last error | `(user_id, article_id)` unique, FKs → `users`, `articles` |

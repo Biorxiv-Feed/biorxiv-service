@@ -38,7 +38,7 @@ class PersistenceMappingTests {
                 .createNativeQuery("SELECT daily_article_limit, active FROM users WHERE telegram_id = 42")
                 .getSingleResult();
 
-        assertThat(row[0]).isEqualTo(10);
+        assertThat(row[0]).isEqualTo(User.DEFAULT_DAILY_ARTICLE_LIMIT);   // DB default and entity default agree
         assertThat(row[1]).isEqualTo(true);
     }
 
