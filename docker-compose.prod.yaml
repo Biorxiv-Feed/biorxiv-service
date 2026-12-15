@@ -1,0 +1,63 @@
+# Production compose file for the server. Copy it with `.env` (from .env.prod.example) into ~/biorxiv-service, then:
+#   docker compose -f docker-compose.prod.yaml pull && docker compose -f docker-compose.prod.yaml up -d
+# (deploy/deploy.sh does exactly that). The image is built by .github/workflows/docker-publish.yml;
+# set APP_TAG=sha-<short> in .env to roll back or pause auto-deploy.
+# Nothing publishes a port: Postgres is reached on the compose network, and Docker would bypass ufw.
+# The server (1 GB RAM + swap) also runs reminder-bot, hence the memory limits.
+
+name: biorxiv
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18
+    # small-box settings; the app's pool uses at most 5 connections
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20", "-c", "work_mem=2MB"]
+    mem_limit: 160m
+    environment:
+      POSTGRES_DB: ${DB_NAME:-biorxiv}
+      POSTGRES_USER: ${DB_USERNAME:-biorxiv}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      # postgres:18 keeps its data under /var/lib/postgresql/<major>/, so the volume is mounted one level up
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  app:
+    image: ghcr.io/biorxiv-feed/biorxiv-service:${APP_TAG:-latest}
+    # The JVM heap is 50% of this limit (≈224m, MaxRAMPercentage in the Dockerfile); a live fetch peaked at ≈340m RSS.
+    mem_limit: 448m
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-biorxiv}
+      DB_USERNAME: ${DB_USERNAME:-biorxiv}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      TELEGRAM_BOT_PROD_TOKEN: ${TELEGRAM_BOT_PROD_TOKEN:?set TELEGRAM_BOT_PROD_TOKEN in .env}
+      TELEGRAM_BOT_PROD_USERNAME: ${TELEGRAM_BOT_PROD_USERNAME:-biorxiv_daily_bot}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s   # startup and Flyway are slow on a small, shared CPU
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  db_data:

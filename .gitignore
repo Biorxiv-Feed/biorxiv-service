@@ -36,6 +36,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 ### Claude Code ###
 # Personal overrides; shared project settings live in .claude/settings.json

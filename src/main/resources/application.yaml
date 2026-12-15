@@ -12,6 +12,7 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    open-in-view: false   # no web pages use lazy entities; also silences Boot's startup warning
     hibernate:
       # Schema is owned by Flyway; Hibernate only checks that entities match it.
       ddl-auto: validate

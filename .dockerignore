@@ -1,0 +1,10 @@
+# Keep secrets, local tooling and build output out of the build context (the image builds its own jar)
+.env
+.env.*
+.claude/
+.idea/
+.git/
+.github/
+target/
+docs/
+deploy/

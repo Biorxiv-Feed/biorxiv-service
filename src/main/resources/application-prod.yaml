@@ -1,6 +1,26 @@
-# Production with the real bot (@biorxiv_daily_bot).
+# Production with the real bot (@biorxiv_daily_bot), run in Docker from docker-compose.prod.yaml.
+# Every secret comes from the environment (the server's .env, passed in by compose); nothing is kept in git.
 telegram:
   bot:
     enabled: true
     token: ${TELEGRAM_BOT_PROD_TOKEN}
     username: ${TELEGRAM_BOT_PROD_USERNAME}
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5    # two scheduler threads, the bot and the health check; Postgres allows 20
+  output:
+    ansi:
+      enabled: never          # plain text in `docker compose logs`
+
+server:
+  tomcat:
+    threads:
+      max: 10                 # only the container's health check calls HTTP
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health       # GET /actuator/health: UP/DOWN only (details stay hidden), includes the DB
