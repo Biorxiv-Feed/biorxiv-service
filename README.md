@@ -115,3 +115,7 @@ Run the app from the repository root — `.env` is loaded from the working direc
 ```
 
 Tests use Testcontainers to start a disposable PostgreSQL instance, so Docker must be running; the local `.env` database is not touched.
+
+## Deployment
+
+Production runs in Docker on a small Linux server: the app image (`Dockerfile`, published to `ghcr.io/biorxiv-feed/biorxiv-service`) and its own PostgreSQL, from `docker-compose.prod.yaml`, with secrets in the server's `.env` (template: `.env.prod.example`). Every push to `main` runs the tests, publishes the image and deploys it over SSH (`.github/workflows/docker-publish.yml`). Setup, updates, rollbacks and backups: [`deploy/DEPLOY.md`](deploy/DEPLOY.md).

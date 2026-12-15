@@ -24,13 +24,24 @@ Use the Maven wrapper (`./mvnw` in Bash, `.\mvnw.cmd` in PowerShell). Tests need
 ./mvnw spring-boot:test-run                              # run with a throwaway Testcontainers Postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # with the dev Telegram bot (long polling; token from .env)
 docker compose up -d                                     # local Postgres (container biorxiv-postgres)
+docker build -t biorxiv-service:local .                  # prod image (multi-stage, builds the jar inside Docker)
 ```
 
 On this Windows machine `docker` is not on the shell PATH; prefix `PATH="/c/Program Files/Docker/Docker/resources/bin:$PATH"` in Bash. Inspect the local DB with `docker exec biorxiv-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "..."'`.
 
 No linter/formatter is configured.
 
-CI: `.github/workflows/ci.yml` (GitHub Actions, job "Build and test") runs `./mvnw verify` on every pull request and on pushes to `main`; Testcontainers uses the runner's Docker. `mvnw` must keep its executable bit in git (`git update-index --chmod=+x mvnw`) — Windows checkouts don't preserve it.
+CI: `.github/workflows/ci.yml` (GitHub Actions, job "Build and test") runs `./mvnw verify` on every pull request, and on pushes to `main` through `docker-publish.yml`, which calls it (`workflow_call`); Testcontainers uses the runner's Docker. `mvnw` must keep its executable bit in git (`git update-index --chmod=+x mvnw`) — Windows checkouts don't preserve it. `*.sh` are checked out with LF (`.gitattributes`) because they run on the server.
+
+## Deploy
+
+Full runbook: `deploy/DEPLOY.md`. The repo is public: keep the server address and other secrets out of it (they live in GitHub secrets and the server's `.env`).
+
+- `.github/workflows/docker-publish.yml`, on every push to `main`: `ci.yml` tests → build the `Dockerfile` → push `ghcr.io/biorxiv-feed/biorxiv-service:latest` and `:sha-<short>` (GHCR names must be lower case, hence the explicit `IMAGE`) → `deploy` job (environment `production`, secrets `DEPLOY_TARGET`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`) SSHes in with a key whose `authorized_keys` entry is `command=".../deploy.sh",restrict`, so it can only run `deploy/deploy.sh` (pull `app`, `up -d`, prune). Runs queue, never cancel.
+- Server: `~/biorxiv-service` holds `docker-compose.prod.yaml`, `.env` (from `.env.prod.example`), `deploy.sh`, `backup.sh` (daily cron `pg_dump`, 14 days). They are copied by hand (`scp`); the server doesn't update them. It is the same 1 GB server as reminder-bot (a separate compose stack), so memory is tight: `app` `mem_limit` 448m (Dockerfile: `MaxRAMPercentage=50`, Serial GC, `-Xss512k`), `db` 160m with small `shared_buffers`, plus swap. `application-prod.yaml` keeps the Hikari pool at 5 and Tomcat at 10 threads.
+- `db` is `postgres:18` (keep in sync with `docker-compose.yml` and `TestcontainersConfiguration`), volume mounted at `/var/lib/postgresql` (the 18+ layout), **no published port** (Docker bypasses ufw). The app has no published port either; `/actuator/health` (the only exposed endpoint, details hidden, includes the DB) serves the container healthcheck via `curl` (present in the temurin JRE image).
+- Rollback / pause auto-deploy: `APP_TAG=sha-<short>` in the server's `.env`. Flyway migrations are not undone by a rollback, so keep them backward compatible.
+- The image runs the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`) as a non-root user; the optional `./.env` import finds nothing in the container, and all values come from compose env vars. Don't poll the prod bot from anywhere else (409).
 
 ## Architecture
 

@@ -1,0 +1,96 @@
+name: Publish and deploy
+
+# On every push to main: run the tests (ci.yml), build the Dockerfile, push
+#   ghcr.io/biorxiv-feed/biorxiv-service:latest and :sha-<short> (use the sha tag for rollbacks)
+# then deploy it to the prod server over SSH (see the deploy job and deploy/DEPLOY.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish
+  # queue instead of cancel: a new push must not cut off a deploy halfway through `compose up`
+  cancel-in-progress: false
+
+env:
+  # GHCR names must be lower case; github.repository is "Biorxiv-Feed/biorxiv-service"
+  IMAGE: ghcr.io/biorxiv-feed/biorxiv-service
+
+jobs:
+  # the same checks as on pull requests (compile + all tests)
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # The deploy key is restricted on the server in ~/.ssh/authorized_keys:
+  #   command="/home/konst/biorxiv-service/deploy.sh",restrict ssh-ed25519 AAAA... biorxiv-github-deploy
+  # so it can only run deploy.sh (pull app, up -d, image prune), whatever command is sent.
+  # To pause auto-deploy or roll back, pin APP_TAG=sha-<short> in the server's .env.
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Deploy over SSH
+        env:
+          # user@host; kept in a secret so the public repo doesn't show the server address
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # "<host> <type> <key>" built from the server's /etc/ssh/ssh_host_ed25519_key.pub, not ssh-keyscan
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$DEPLOY_TARGET"
+
+      - name: Deploy summary
+        if: success()
+        run: |
+          {
+            echo "### 🚀 Deploy of \`sha-${GITHUB_SHA::7}\` to prod requested"
+            echo
+            echo "- Commit: [${GITHUB_SHA::7}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)"
+            echo "- Triggered by: $GITHUB_TRIGGERING_ACTOR ($GITHUB_EVENT_NAME)"
+            echo
+            echo "_If \`APP_TAG\` is pinned on the server, the pinned tag keeps running._"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ Deploy of \`sha-${GITHUB_SHA::7}\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See the \"Deploy over SSH\" step log." >> "$GITHUB_STEP_SUMMARY"
