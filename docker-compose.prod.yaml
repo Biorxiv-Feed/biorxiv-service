@@ -2,7 +2,8 @@
 #   docker compose -f docker-compose.prod.yaml pull && docker compose -f docker-compose.prod.yaml up -d
 # (deploy/deploy.sh does exactly that). The image is built by .github/workflows/docker-publish.yml;
 # set APP_TAG=sha-<short> in .env to roll back or pause auto-deploy.
-# Nothing publishes a port: Postgres is reached on the compose network, and Docker would bypass ufw.
+# Docker bypasses ufw, so nothing publishes a port to the internet: the app reaches Postgres on the compose network,
+# and db is published on the server's loopback only, for an SSH tunnel from the PC (deploy/DEPLOY.md, "Database access").
 # The server (1 GB RAM + swap) also runs reminder-bot, hence the memory limits.
 
 name: biorxiv
@@ -19,6 +20,8 @@ services:
     # small-box settings; the app's pool uses at most 5 connections
     command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20", "-c", "work_mem=2MB"]
     mem_limit: 160m
+    ports:
+      - "127.0.0.1:5433:5432"   # loopback only: reachable through SSH, not from the internet
     environment:
       POSTGRES_DB: ${DB_NAME:-biorxiv}
       POSTGRES_USER: ${DB_USERNAME:-biorxiv}

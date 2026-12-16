@@ -124,6 +124,40 @@ Run `crontab -e` and add the line below. It runs 30 minutes after reminder-bot's
 
 To restore: `gunzip -c ~/backups/biorxiv_<date>.sql.gz | docker compose -f docker-compose.prod.yaml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` into an empty database.
 
+### 8. Database access from the PC (optional)
+
+`db` is published on the server's loopback only (`127.0.0.1:5433` in `docker-compose.prod.yaml`), so it is reachable through SSH and not from the internet. Never publish it without `127.0.0.1`: Docker bypasses ufw.
+
+Create a read-only role once (server):
+
+```bash
+cd ~/biorxiv-service
+openssl rand -hex 24          # the role's password: keep it in a password manager, never in the repo
+docker compose -f docker-compose.prod.yaml exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+```sql
+CREATE ROLE biorxiv_ro LOGIN;
+\password biorxiv_ro
+GRANT CONNECT ON DATABASE biorxiv TO biorxiv_ro;
+GRANT USAGE ON SCHEMA public TO biorxiv_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO biorxiv_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE biorxiv IN SCHEMA public GRANT SELECT ON TABLES TO biorxiv_ro;
+ALTER ROLE biorxiv_ro SET default_transaction_read_only = on;
+\q
+```
+
+The default privileges make tables from later Flyway migrations (which run as `biorxiv`) readable too.
+
+IntelliJ IDEA: Database → `+` → Data Source → PostgreSQL.
+- **General:** host `localhost`, port `5433`, database `biorxiv`, user `biorxiv_ro`.
+- **SSH/SSL:** tick **Use SSH tunnel**: host `SERVER_IP`, port 22, user `konst`, auth **Key pair** with your usual login key. Not the `biorxiv_deploy` key: its `restrict` turns off port forwarding, and its forced command would run a deploy.
+- **Options:** tick **Read-only**.
+
+Without IDEA's tunnel, keep `ssh -N -L 5433:127.0.0.1:5433 konst@SERVER_IP` open (PC, cmd) and connect to `localhost:5433`.
+
+For a quick look on the server, there is no need for the tunnel: `docker compose -f docker-compose.prod.yaml exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
+
 ## Day-to-day
 
 - **Deploy:** merge to `main`. To redeploy without a change, use Actions → *Publish and deploy* → **Run workflow**, or run `~/biorxiv-service/deploy.sh` on the server.
